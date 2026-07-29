@@ -1,0 +1,354 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ punto.nombre }} - Logística de Donaciones{% endblock %}
+
+{% block extra_meta %}
+<meta property="og:title" content="Logística Donaciones - Necesidades en {{ punto.nombre|default:'tu zona' }}" />
+<meta property="og:description" content="Consulta en tiempo real qué suministros faltan y cuáles están cubiertos." />
+<meta property="og:image" content="{{ og_image_url }}" />
+<meta name="twitter:card" content="summary_large_image" />
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/geolocation.js"></script>
+<script src="/static/js/push-notifications.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'lista_puntos' %}" class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 mb-2 inline-block">
+        ← Volver a la lista
+    </a>
+    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mt-1">{{ punto.nombre }}</h1>
+    {% if punto.bajo_revision %}
+    <div class="mt-3 rounded-lg border border-orange-300 dark:border-orange-700 bg-orange-50 dark:bg-orange-900/30 px-4 py-3 text-sm text-orange-800 dark:text-orange-200">
+        Información en verificación por la comunidad. Algunas acciones están temporalmente bloqueadas.
+    </div>
+    {% endif %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-10 gap-4">
+    <!-- Point Details (20%) -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-3 lg:col-span-2">
+        <h2 class="text-base font-semibold mb-2 text-gray-900 dark:text-white">Información</h2>
+        
+        <div class="space-y-2">
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Dirección</label>
+                <p class="font-medium text-xs text-gray-900 dark:text-gray-200">{{ punto.direccion }}</p>
+            </div>
+            
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Tipo</label>
+                <p class="font-medium text-xs text-gray-900 dark:text-gray-200">{{ punto.get_tipo_display }}</p>
+            </div>
+            
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Estado</label>
+                <p class="font-medium text-xs">
+                    <span class="px-2 py-0.5 rounded-full text-xs
+                        {% if punto.estado_punto == 'activo' %}bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100
+                        {% elif punto.estado_punto == 'saturado' %}bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-100
+                        {% else %}bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-100{% endif %}">
+                        {{ punto.get_estado_punto_display }}
+                    </span>
+                </p>
+            </div>
+            
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Cómo llegar</label>
+                <a 
+                    href="https://www.google.com/maps/dir/?api=1&destination={{ punto.latitud }},{{ punto.longitud }}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition text-xs font-semibold">
+                    <span aria-hidden="true">🧭</span>
+                    Cómo llegar
+                </a>
+            </div>
+            
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Fecha de Creación</label>
+                <p class="font-medium text-xs text-gray-900 dark:text-gray-200">{{ punto.fecha_creacion|date:"d/m/Y H:i" }}</p>
+            </div>
+            
+            <div>
+                <label class="text-gray-600 dark:text-gray-400 text-xs">Última Actualización</label>
+                <p class="font-medium text-xs text-gray-900 dark:text-gray-200">{{ punto.fecha_actualizacion|date:"d/m/Y H:i" }}</p>
+            </div>
+            
+            <!-- Subscribe Button -->
+            <div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-600">
+                <button 
+                    id="subscribe-button"
+                    data-punto-id="{{ punto.id }}"
+                    onclick="suscribirPunto({{ punto.id }})"
+                    class="w-full px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded transition text-sm font-medium">
+                    Recibir alertas de este punto
+                </button>
+            </div>
+
+            <div class="mt-2">
+                <button
+                    id="report-button"
+                    onclick="reportarPunto({{ punto.id }})"
+                    class="w-full px-3 py-2 rounded-lg border border-orange-300 dark:border-orange-600 text-orange-700 dark:text-orange-300 hover:bg-orange-50 dark:hover:bg-orange-900/30 transition text-sm font-medium">
+                    Reportar información incorrecta
+                </button>
+                <p id="report-status" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Reportes recibidos: <span id="report-count">{{ punto.contador_reportes }}</span>
+                </p>
+            </div>
+            
+            {% if punto.es_emergencia and not punto.bajo_revision %}
+            <!-- Emergency Status Update -->
+            <div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-600">
+                <label class="text-gray-600 dark:text-gray-400 text-xs mb-2 block">Actualizar Estado (solo en ubicación)</label>
+                <div class="flex gap-2">
+                    <button 
+                        onclick="actualizarEstadoEmergencia({{ punto.id }}, 'activo')"
+                        class="flex-1 px-2 py-1 bg-green-600 hover:bg-green-700 text-white rounded transition text-xs">
+                        Activo
+                    </button>
+                    <button 
+                        onclick="actualizarEstadoEmergencia({{ punto.id }}, 'saturado')"
+                        class="flex-1 px-2 py-1 bg-yellow-600 hover:bg-yellow-700 text-white rounded transition text-xs">
+                        Saturado
+                    </button>
+                    <button 
+                        onclick="actualizarEstadoEmergencia({{ punto.id }}, 'cerrado')"
+                        class="flex-1 px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded transition text-xs">
+                        Cerrado
+                    </button>
+                </div>
+            </div>
+            {% elif punto.es_emergencia and punto.bajo_revision %}
+            <div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-600">
+                <p class="text-xs text-orange-700 dark:text-orange-300">
+                    Las actualizaciones de estado están temporalmente deshabilitadas mientras se verifica este punto.
+                </p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Map (50%) -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-3 lg:col-span-5">
+        <h2 class="text-base font-semibold mb-2 text-gray-900 dark:text-white">Ubicación</h2>
+        <div id="map" style="height: 400px; width: 100%; border-radius: 8px;"></div>
+    </div>
+
+    <!-- Inventory Status (30%) -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-3 lg:col-span-3">
+        <h2 class="text-base font-semibold mb-2 text-gray-900 dark:text-white">Estado del Inventario</h2>
+        
+        <!-- Color Legend -->
+        <div class="mb-2 p-2 bg-gray-100 dark:bg-gray-700 rounded">
+            <div class="flex flex-wrap gap-2 text-xs">
+                <div class="flex items-center gap-1">
+                    <div class="w-3 h-3 rounded bg-red-500 border border-red-600"></div>
+                    <span class="text-gray-700 dark:text-gray-300">Rojo: Crítico</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <div class="w-3 h-3 rounded bg-yellow-500 border border-yellow-600"></div>
+                    <span class="text-gray-700 dark:text-gray-300">Amarillo: Estable</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <div class="w-3 h-3 rounded bg-green-500 border border-green-600"></div>
+                    <span class="text-gray-700 dark:text-gray-300">Verde: Cubierto</span>
+                </div>
+            </div>
+        </div>
+        
+        <div id="inventory-status" class="grid grid-cols-1 gap-2">
+            <div class="text-center py-4 text-gray-500 dark:text-gray-400 text-xs">
+                Cargando estado del inventario...
+            </div>
+        </div>
+
+        <div class="mt-4 border-t border-gray-200 dark:border-gray-600 pt-3">
+            <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">Últimos cambios de inventario</h3>
+            <div id="inventory-history" class="space-y-2 text-xs text-gray-600 dark:text-gray-300">
+                <p class="text-gray-500 dark:text-gray-400">Cargando historial...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for Category Help -->
+<div id="category-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full max-h-[80vh] overflow-y-auto">
+        <div class="p-4">
+            <div class="flex justify-between items-center mb-3">
+                <h3 id="modal-title" class="text-lg font-semibold text-gray-900 dark:text-white"></h3>
+                <button onclick="closeModal()" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <p id="modal-content" class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed"></p>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Check push notification subscription status
+    checkSubscriptionStatus({{ punto.id }});
+    // Check if Leaflet is loaded
+    if (typeof L === 'undefined') {
+        console.error('Leaflet is not loaded');
+        document.getElementById('map').innerHTML = '<p style="color: red; padding: 20px;">Error: Leaflet no se cargó correctamente</p>';
+        return;
+    }
+
+    try {
+        // Check if coordinates are valid
+        const lat = parseFloat('{{ punto.latitud|default_if_none:"0" }}');
+        const lon = parseFloat('{{ punto.longitud|default_if_none:"0" }}');
+        
+        if (!lat || !lon || lat === 0 || lon === 0 || isNaN(lat) || isNaN(lon)) {
+            throw new Error('Las coordenadas del punto no son válidas');
+        }
+        
+        // Initialize map centered on this point
+        const map = L.map('map').setView([lat, lon], 15);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        const marker = L.marker([lat, lon]).addTo(map);
+        marker.bindPopup('<strong>{{ punto.nombre }}</strong><br>{{ punto.direccion }}').openPopup();
+    } catch (error) {
+        console.error('Error initializing map:', error);
+        document.getElementById('map').innerHTML = '<p style="color: red; padding: 20px;">Error inicializando mapa: ' + error.message + '</p>';
+    }
+
+    // Load inventory status
+    fetch(`/inventario/api/punto/{{ punto.id }}/`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Error al cargar inventario');
+            }
+            return response.json();
+        })
+        .then(data => {
+            const container = document.getElementById('inventory-status');
+            const historyContainer = document.getElementById('inventory-history');
+            
+            if (!data.estados || data.estados.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-8 col-span-3">No hay información de inventario disponible</p>';
+                historyContainer.innerHTML = '<p class="text-gray-500 dark:text-gray-400">Aún no hay cambios registrados.</p>';
+                return;
+            }
+            
+            container.innerHTML = data.estados.map(estado => {
+                const bgClass = estado.estado_semaforo === 'rojo' ? 'bg-red-400 border-red-500' :
+                                estado.estado_semaforo === 'amarillo' ? 'bg-yellow-400 border-yellow-500' :
+                                'bg-green-400 border-green-500';
+                
+                const estadoLabel = estado.estado_semaforo.charAt(0).toUpperCase() + estado.estado_semaforo.slice(1);
+                
+                return `
+                    <div class="border border-gray-200 dark:border-gray-600 rounded p-2 hover:shadow-md transition cursor-pointer ${bgClass}" onclick="showCategoryHelp('${estado.categoria.replace(/'/g, "\\'")}', '${(estado.ayuda || '').replace(/'/g, "\\'").replace(/\n/g, "\\n")}')">
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="font-semibold text-gray-900 text-xs">${estado.categoria}</h3>
+                            <span class="text-xs text-gray-900 font-medium">${estadoLabel}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs text-gray-700">
+                            <span>${new Date(estado.ultima_actualizacion).toLocaleDateString('es-ES')}</span>
+                            ${estado.voluntario ? `<span>${estado.voluntario}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            historyContainer.innerHTML = data.estados
+                .slice(0, 6)
+                .map(estado => {
+                    const estadoLabel = estado.estado_semaforo === 'rojo'
+                        ? 'Crítico'
+                        : estado.estado_semaforo === 'amarillo'
+                            ? 'Estable'
+                            : 'Cubierto';
+                    return `
+                        <div class="rounded-lg border border-gray-200 dark:border-gray-600 px-3 py-2 bg-gray-50 dark:bg-gray-700/50">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-medium text-gray-800 dark:text-gray-100">${estado.categoria}</span>
+                                <span class="text-gray-500 dark:text-gray-400">${new Date(estado.ultima_actualizacion).toLocaleString('es-ES')}</span>
+                            </div>
+                            <div class="mt-1 text-gray-600 dark:text-gray-300">
+                                Estado: <strong>${estadoLabel}</strong>${estado.voluntario ? ` · ${estado.voluntario}` : ''}
+                            </div>
+                        </div>
+                    `;
+                })
+                .join('');
+        })
+        .catch(error => {
+            console.error('Error loading inventory:', error);
+            document.getElementById('inventory-status').innerHTML = '<p class="text-red-500 text-center py-8 col-span-3">Error al cargar el estado del inventario</p>';
+            document.getElementById('inventory-history').innerHTML = '<p class="text-red-500">No se pudo cargar el historial.</p>';
+        });
+});
+
+function reportarPunto(puntoId) {
+    const formData = new FormData();
+    formData.append('razon', 'Información incorrecta reportada desde detalle');
+
+    fetch(`/punto/${puntoId}/reportar/`, {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-CSRFToken': getCookie('csrftoken')
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        const statusEl = document.getElementById('report-status');
+        if (!data.success) {
+            statusEl.textContent = data.error || 'No se pudo registrar el reporte';
+            statusEl.classList.add('text-red-600');
+            return;
+        }
+
+        document.getElementById('report-count').textContent = data.contador_reportes;
+        statusEl.textContent = data.mensaje;
+        statusEl.classList.remove('text-red-600');
+        statusEl.classList.add('text-green-600');
+
+        if (data.bajo_revision) {
+            setTimeout(() => window.location.reload(), 900);
+        }
+    })
+    .catch(() => {
+        const statusEl = document.getElementById('report-status');
+        statusEl.textContent = 'Error enviando el reporte. Inténtalo de nuevo.';
+        statusEl.classList.add('text-red-600');
+    });
+}
+
+function showCategoryHelp(categoryName, helpText) {
+    if (!helpText) return;
+    
+    document.getElementById('modal-title').textContent = categoryName;
+    document.getElementById('modal-content').textContent = helpText;
+    document.getElementById('category-modal').classList.remove('hidden');
+    document.getElementById('category-modal').classList.add('flex');
+}
+
+function closeModal() {
+    document.getElementById('category-modal').classList.add('hidden');
+    document.getElementById('category-modal').classList.remove('flex');
+}
+
+// Close modal when clicking outside
+document.getElementById('category-modal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closeModal();
+    }
+});
+</script>
+{% endblock %}

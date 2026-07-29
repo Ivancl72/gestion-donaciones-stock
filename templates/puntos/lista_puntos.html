@@ -1,0 +1,882 @@
+{% extends 'base.html' %}
+
+{% block title %}Puntos de Recogida - Logística de Donaciones{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Puntos de Recogida</h1>
+    <p class="text-gray-600 dark:text-gray-300">Gestiona los puntos de recogida de donaciones en tiempo real</p>
+    <div class="bg-blue-50 dark:bg-blue-900 border-l-4 border-blue-500 p-4 mt-4">
+        <p class="text-blue-800 dark:text-blue-200 text-sm">
+            <strong>💡 Tip:</strong> Haz doble clic en cualquier zona vacía del mapa para reportar un nuevo punto de emergencia.
+        </p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Map -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
+        <h2 class="text-xl font-semibold mb-4 text-gray-900 dark:text-white">Mapa de Puntos</h2>
+        
+        <!-- Filter Bar -->
+        <div class="flex gap-2 mb-4 flex-wrap">
+            <button 
+                onclick="filterMarkers('todos')"
+                class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition filter-btn"
+                data-filter="todos">
+                Ver Todo
+            </button>
+            <button 
+                onclick="filterMarkers('emergencias')"
+                class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition filter-btn"
+                data-filter="emergencias">
+                Solo Emergencias
+            </button>
+            <button 
+                onclick="filterMarkers('fijos')"
+                class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition filter-btn"
+                data-filter="fijos">
+                Puntos Fijos
+            </button>
+            <button 
+                onclick="enableGeolocation()"
+                class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition">
+                Mi Ubicación (15km)
+            </button>
+        </div>
+        
+        <div id="map" class="rounded-lg" style="height: 250px;"></div>
+        
+        <!-- Formulario de creación (oculto por defecto) -->
+        <div id="crear-punto-form" class="hidden mt-4 p-4 bg-blue-50 dark:bg-blue-900 rounded-lg border border-blue-200 dark:border-blue-700">
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">Crear Nuevo Punto</h3>
+            <form id="emergencia-form-inline">
+                {% csrf_token %}
+                <input type="hidden" name="latitud" id="form-latitud">
+                <input type="hidden" name="longitud" id="form-longitud">
+                
+                <div class="mb-3">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2">
+                        Tipo de Punto
+                    </label>
+                    <select 
+                        name="tipo" 
+                        required
+                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white">
+                        <option value="">Selecciona el tipo...</option>
+                        <option value="emergencia_temporal">Emergencia Temporal</option>
+                        <option value="iglesia">Iglesia</option>
+                        <option value="contenedor">Contenedor</option>
+                        <option value="ong">ONG</option>
+                        <option value="perrera">Perrera/Refugio Animal</option>
+                        <option value="centro_salud">Centro de Salud</option>
+                        <option value="escuela">Escuela/Colegio</option>
+                        <option value="polideportivo">Polideportivo</option>
+                        <option value="bomberos">Parque de Bomberos</option>
+                        <option value="policia">Comisaría</option>
+                        <option value="ayuntamiento">Ayuntamiento</option>
+                        <option value="mercado">Mercado</option>
+                        <option value="supermercado">Supermercado</option>
+                        <option value="albergue">Albergue</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-1">
+                        Necesidades y Urgencia
+                    </label>
+                    <p class="text-xs text-gray-500 mb-2">
+                        🔴 Mucha &nbsp; 🟡 Moderada &nbsp; 🟢 No hace falta
+                    </p>
+                    <div class="grid grid-cols-2 gap-1">
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Agua</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="agua" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="agua" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="agua" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_agua" id="urgencia-agua" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Comida</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="comida" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="comida" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="comida" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_comida" id="urgencia-comida" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Mantas</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="mantas" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="mantas" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="mantas" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_mantas" id="urgencia-mantas" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Medicinas</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="medicinas" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="medicinas" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="medicinas" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_medicinas" id="urgencia-medicinas" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Higiene</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="higiene" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="higiene" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="higiene" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_higiene" id="urgencia-higiene" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Linternas</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="linternas" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="linternas" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="linternas" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_linternas" id="urgencia-linternas" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Primeros aux</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="primeros_auxilios" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="primeros_auxilios" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="primeros_auxilios" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_primeros_auxilios" id="urgencia-primeros_auxilios" value="">
+                        </div>
+                        <div class="necesidad-item flex items-center justify-between p-1 rounded border border-gray-200 dark:border-gray-600 text-xs">
+                            <span class="text-gray-700 dark:text-gray-300">Voluntarios</span>
+                            <div class="urgencia-selector flex gap-0.5">
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-red-500 transition" data-necesidad="voluntarios" data-urgencia="rojo" title="Mucha necesidad"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-yellow-500 transition" data-necesidad="voluntarios" data-urgencia="amarillo" title="Necesidad moderada"></button>
+                                <button type="button" class="urgencia-btn w-5 h-5 rounded-full border border-gray-300 hover:border-green-500 transition" data-necesidad="voluntarios" data-urgencia="verde" title="No hace falta"></button>
+                            </div>
+                            <input type="hidden" name="necesidades_urgencia_voluntarios" id="urgencia-voluntarios" value="">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2">
+                        Dirección
+                    </label>
+                    <textarea 
+                        name="direccion" 
+                        id="form-direccion"
+                        required
+                        rows="2"
+                        placeholder="Detectando dirección..."
+                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"></textarea>
+                    <p id="direccion-status" class="text-xs text-gray-500 mt-1"></p>
+                </div>
+
+                <div class="mb-3 p-2 bg-blue-100 dark:bg-blue-800 rounded text-sm">
+                    <strong>Ubicación:</strong> <span id="ubicacion-coordenadas">-</span>
+                </div>
+
+                <div class="flex gap-2">
+                    <button 
+                        type="submit"
+                        class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition">
+                        Crear Punto
+                    </button>
+                    <button 
+                        type="button"
+                        onclick="hideCreateForm()"
+                        class="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition">
+                        Cancelar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- List -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
+        <h2 class="text-xl font-semibold mb-4 text-gray-900 dark:text-white">Lista de puntos de recogida</h2>
+        <div class="space-y-3 max-h-[400px] overflow-y-auto" id="puntos-list">
+            {% for punto in puntos %}
+            <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4 hover:shadow-md transition bg-gray-50 dark:bg-gray-700">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="font-semibold text-lg text-gray-900 dark:text-white">{{ punto.nombre }}</h3>
+                        <p class="text-gray-600 dark:text-white text-sm">{{ punto.direccion }}</p>
+                        <div class="flex gap-2 mt-2">
+                            <span class="px-2 py-1 bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-100 text-xs rounded-full">
+                                {{ punto.get_tipo_display }}
+                            </span>
+                            <span class="px-2 py-1 bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100 text-xs rounded-full">
+                                {{ punto.get_estado_punto_display }}
+                            </span>
+                        </div>
+                    </div>
+                    <a href="{% url 'detalle_punto' punto.id %}" 
+                       class="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm">
+                        Ver detalles →
+                    </a>
+                </div>
+            </div>
+            {% empty %}
+            <p class="text-gray-500 dark:text-gray-400 text-center py-8">No hay puntos de recogida activos</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/geolocation.js"></script>
+<script src="/static/js/push-notifications.js"></script>
+<style>
+    /* Pulsing animation for emergency markers */
+    @keyframes pulse {
+        0% {
+            transform: scale(1);
+            opacity: 1;
+        }
+        50% {
+            transform: scale(1.2);
+            opacity: 0.7;
+        }
+        100% {
+            transform: scale(1);
+            opacity: 1;
+        }
+    }
+
+    .emergency-marker {
+        animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .filter-btn.active {
+        box-shadow: 0 0 0 2px #3b82f6, 0 0 0 4px white;
+    }
+
+    /* Checkbox animation */
+    @keyframes checkPop {
+        0% {
+            transform: scale(0);
+        }
+        50% {
+            transform: scale(1.3);
+        }
+        100% {
+            transform: scale(1);
+        }
+    }
+
+    @keyframes checkboxGlow {
+        0% {
+            box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7);
+        }
+        70% {
+            box-shadow: 0 0 0 10px rgba(59, 130, 246, 0);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+        }
+    }
+
+    .checkbox-label {
+        transition: all 0.3s ease;
+        cursor: pointer;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 2px solid transparent;
+    }
+
+    .checkbox-label:hover {
+        background-color: rgba(59, 130, 246, 0.1);
+        border-color: rgba(59, 130, 246, 0.3);
+        transform: translateX(5px);
+    }
+
+    .checkbox-label.selected {
+        background-color: rgba(59, 130, 246, 0.2);
+        border-color: #3b82f6;
+        animation: checkboxGlow 0.5s ease-out;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+        transform: scale(1.3);
+        cursor: pointer;
+        transition: transform 0.2s ease;
+    }
+
+    .checkbox-label input[type="checkbox"]:checked {
+        animation: checkPop 0.3s ease-out;
+    }
+
+    /* Select animation */
+    @keyframes selectPulse {
+        0% {
+            box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5);
+        }
+        70% {
+            box-shadow: 0 0 0 15px rgba(59, 130, 246, 0);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(59, 130, 246, 0);
+        }
+    }
+
+    select[name="tipo"] {
+        transition: all 0.3s ease;
+    }
+
+    select[name="tipo"]:focus {
+        animation: selectPulse 0.6s ease-out;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+    }
+
+    select[name="tipo"].selected {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+
+    /* Urgencia button styles */
+    .urgencia-btn {
+        transition: all 0.2s ease;
+        cursor: pointer;
+    }
+
+    .urgencia-btn[data-urgencia="rojo"].selected {
+        background-color: #ef4444;
+        border-color: #ef4444;
+        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
+        animation: urgenciaPop 0.2s ease-out;
+    }
+
+    .urgencia-btn[data-urgencia="amarillo"].selected {
+        background-color: #eab308;
+        border-color: #eab308;
+        box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.3);
+        animation: urgenciaPop 0.2s ease-out;
+    }
+
+    .urgencia-btn[data-urgencia="verde"].selected {
+        background-color: #22c55e;
+        border-color: #22c55e;
+        box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.3);
+        animation: urgenciaPop 0.2s ease-out;
+    }
+
+    @keyframes urgenciaPop {
+        0% {
+            transform: scale(1);
+        }
+        50% {
+            transform: scale(1.4);
+        }
+        100% {
+            transform: scale(1);
+        }
+    }
+
+    .necesidad-item {
+        transition: all 0.2s ease;
+    }
+
+    .necesidad-item:hover {
+        background-color: rgba(59, 130, 246, 0.05);
+    }
+</style>
+
+<script>
+let map;
+let markers = [];
+let markerLayer;
+let userCircle;
+let userLocation = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM Content Loaded');
+    
+    // Check if Leaflet is loaded
+    if (typeof L === 'undefined') {
+        console.error('Leaflet is not loaded');
+        document.getElementById('map').innerHTML = '<p style="color: red; padding: 20px;">Error: Leaflet no se cargó correctamente</p>';
+        return;
+    }
+    
+    console.log('Leaflet is loaded:', L);
+
+    try {
+        // Initialize map centered on Madrid area
+        map = L.map('map').setView([40.4168, -3.7038], 10);
+        console.log('Map initialized');
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        console.log('Tile layer added');
+
+        // Create marker layer group
+        markerLayer = L.layerGroup().addTo(map);
+
+        // Add double-click event to show create form
+        map.on('dblclick', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            showCreateForm(lat, lng);
+        });
+
+        // Auto-enable geolocation on page load
+        enableGeolocation();
+    } catch (error) {
+        console.error('Error initializing map:', error);
+        document.getElementById('map').innerHTML = '<p style="color: red; padding: 20px;">Error inicializando mapa: ' + error.message + '</p>';
+    }
+});
+
+function enableGeolocation() {
+    if (!navigator.geolocation) {
+        alert('Tu navegador no soporta geolocalización');
+        return;
+    }
+    
+    navigator.geolocation.getCurrentPosition(
+        function(position) {
+            userLocation = {
+                lat: position.coords.latitude,
+                lon: position.coords.longitude
+            };
+            
+            // Center map on user location
+            map.setView([userLocation.lat, userLocation.lon], 11);
+            
+            // Remove existing circle if any
+            if (userCircle) {
+                map.removeLayer(userCircle);
+            }
+            
+            // Draw 15km circle
+            userCircle = L.circle([userLocation.lat, userLocation.lon], {
+                color: '#3b82f6',
+                fillColor: '#3b82f6',
+                fillOpacity: 0.1,
+                radius: 15000 // 15km in meters
+            }).addTo(map);
+            
+            // Filter points within 15km
+            filterByDistance();
+        },
+        function(error) {
+            alert('Error al obtener tu ubicación: ' + error.message);
+        }
+    );
+}
+
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371; // Earth's radius in km
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c; // Distance in km
+}
+
+function filterByDistance() {
+    if (!userLocation) return;
+    
+    markerLayer.clearLayers();
+    markers = [];
+    
+    fetch('/api/geojson/')
+        .then(response => response.json())
+        .then(data => {
+            const nearbyPoints = data.features.filter(feature => {
+                const distance = calculateDistance(
+                    userLocation.lat,
+                    userLocation.lon,
+                    feature.geometry.coordinates[1],
+                    feature.geometry.coordinates[0]
+                );
+                return distance <= 15; // 15km radius
+            });
+            
+            // Update list with nearby points
+            updatePointList(nearbyPoints);
+            
+            // Add markers for nearby points
+            nearbyPoints.forEach(feature => {
+                addMarker(feature);
+            });
+        });
+}
+
+function loadMarkers(filtro) {
+    // Clear existing markers
+    markerLayer.clearLayers();
+    markers = [];
+
+    fetch(`/api/geojson/?filtro=${filtro}`)
+        .then(response => response.json())
+        .then(data => {
+            console.log('API data received:', data);
+            
+            data.features.forEach(feature => {
+                addMarker(feature);
+            });
+            
+            console.log('Markers added:', markers.length);
+
+            // Fit map to show all points if there are any
+            if (markers.length > 0) {
+                const group = L.featureGroup(markers);
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        })
+        .catch(error => {
+            console.error('Error loading points:', error);
+            document.getElementById('map').innerHTML = '<p style="color: red; padding: 20px;">Error cargando puntos: ' + error.message + '</p>';
+        });
+}
+
+function addMarker(feature) {
+    const esEmergencia = feature.properties.es_emergencia;
+    const estado = feature.properties.estado_punto;
+    
+    // Define colors for different states
+    const stateColors = {
+        'activo': '#22c55e',      // Green
+        'saturado': '#eab308',    // Yellow
+        'cerrado': '#ef4444'      // Red
+    };
+    const color = stateColors[estado] || '#3b82f6';
+    
+    // Create custom icon based on type
+    let iconOptions;
+    if (esEmergencia) {
+        // Red pulsing marker for emergencies
+        iconOptions = L.divIcon({
+            className: 'emergency-marker',
+            html: `<div style="
+                background-color: #ef4444;
+                width: 30px;
+                height: 30px;
+                border-radius: 50%;
+                border: 3px solid #fff;
+                box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            "></div>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+        });
+    } else {
+        // Blue/grey standard marker for everyday points
+        iconOptions = L.divIcon({
+            className: 'standard-marker',
+            html: `<div style="
+                background-color: #3b82f6;
+                width: 25px;
+                height: 25px;
+                border-radius: 50%;
+                border: 2px solid #fff;
+                box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            "></div>`,
+            iconSize: [25, 25],
+            iconAnchor: [12, 12]
+        });
+    }
+    
+    const marker = L.marker([
+        feature.geometry.coordinates[1],
+        feature.geometry.coordinates[0]
+    ], { icon: iconOptions });
+    
+    // Create popup content based on type
+    let popupContent;
+    const estadoLabel = estado.charAt(0).toUpperCase() + estado.slice(1);
+    
+    if (esEmergencia) {
+        // Emergency popup with inventory semaphore and action buttons
+        popupContent = `
+            <div style="min-width: 220px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 16px; color: #ef4444;">${feature.properties.nombre}</h3>
+                <p style="margin: 4px 0; color: #666;">${feature.properties.direccion}</p>
+                <div style="margin: 8px 0; padding: 8px; background: #fef2f2; border-radius: 4px;">
+                    <strong>Tipo:</strong> ${feature.properties.tipo_display}<br>
+                    <strong>Estado:</strong> <span style="color: ${color}; font-weight: bold;">${estadoLabel}</span>
+                </div>
+                <div style="margin: 8px 0;">
+                    <strong>Inventario:</strong><br>
+                    <div style="display: flex; gap: 4px; margin-top: 4px;">
+                        <span style="display: inline-block; width: 12px; height: 12px; background: #ef4444; border-radius: 50%;"></span> Crítico
+                        <span style="display: inline-block; width: 12px; height: 12px; background: #eab308; border-radius: 50%;"></span> Estable
+                        <span style="display: inline-block; width: 12px; height: 12px; background: #22c55e; border-radius: 50%;"></span> Cubierto
+                    </div>
+                </div>
+                <div style="margin: 8px 0; padding: 8px; background: #f3f4f6; border-radius: 4px;">
+                    <button onclick="suscribirPunto(${feature.properties.id})" style="width: 100%; padding: 6px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; margin-bottom: 4px;">
+                        🔔 Recibir alertas
+                    </button>
+                    <div style="display: flex; gap: 4px;">
+                        <button onclick="actualizarEstadoEmergencia(${feature.properties.id}, 'activo')" style="flex: 1; padding: 4px; background: #22c55e; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px;">Activo</button>
+                        <button onclick="actualizarEstadoEmergencia(${feature.properties.id}, 'saturado')" style="flex: 1; padding: 4px; background: #eab308; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px;">Saturado</button>
+                        <button onclick="actualizarEstadoEmergencia(${feature.properties.id}, 'cerrado')" style="flex: 1; padding: 4px; background: #ef4444; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px;">Cerrado</button>
+                    </div>
+                </div>
+                <a href="/punto/${feature.properties.id}/" style="display: inline-block; margin-top: 8px; color: #3b82f6; text-decoration: none;">Ver detalles →</a>
+            </div>
+        `;
+    } else {
+        // Everyday popup with basic info and subscribe button
+        popupContent = `
+            <div style="min-width: 200px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 16px;">${feature.properties.nombre}</h3>
+                <p style="margin: 4px 0; color: #666;">${feature.properties.direccion}</p>
+                <div style="margin: 8px 0;">
+                    <strong>Tipo:</strong> ${feature.properties.tipo_display}<br>
+                    <strong>Estado:</strong> <span style="color: ${color}; font-weight: bold;">${estadoLabel}</span>
+                </div>
+                <div style="margin: 8px 0; padding: 8px; background: #f3f4f6; border-radius: 4px;">
+                    <button onclick="suscribirPunto(${feature.properties.id})" style="width: 100%; padding: 6px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">
+                        🔔 Recibir alertas
+                    </button>
+                </div>
+                <div style="margin: 8px 0; padding: 8px; background: #f3f4f6; border-radius: 4px; font-size: 12px;">
+                    <strong>Info:</strong><br>
+                    Horario: 9:00 - 20:00<br>
+                    Acepta: Alimentos, Ropa
+                </div>
+                <a href="/punto/${feature.properties.id}/" style="display: inline-block; margin-top: 8px; color: #3b82f6; text-decoration: none;">Ver detalles →</a>
+            </div>
+        `;
+    }
+    
+    marker.bindPopup(popupContent);
+    markerLayer.addLayer(marker);
+    markers.push(marker);
+}
+
+function updatePointList(features) {
+    const listContainer = document.getElementById('puntos-list');
+    
+    if (features.length === 0) {
+        listContainer.innerHTML = '<p class="text-gray-500 text-center py-8">No hay puntos en tu área (15km)</p>';
+        return;
+    }
+    
+    // Fetch inventory data for all points
+    const promises = features.map(feature => 
+        fetch(`/inventario/api/punto/${feature.properties.id}/`)
+            .then(response => response.json())
+            .then(data => ({ feature, inventory: data }))
+            .catch(() => ({ feature, inventory: null }))
+    );
+    
+    Promise.all(promises).then(results => {
+        listContainer.innerHTML = results.map(result => {
+            const feature = result.feature;
+            const inventory = result.inventory;
+            const estado = feature.properties.estado_punto;
+            
+            // Get urgent needs (red items - now means critical/urgent)
+            let urgentNeeds = [];
+            if (inventory && inventory.estados) {
+                urgentNeeds = inventory.estados
+                    .filter(e => e.estado_semaforo === 'rojo')
+                    .map(e => e.categoria);
+            }
+            
+            const urgentNeedsText = urgentNeeds.length > 0 
+                ? urgentNeeds.slice(0, 3).join(', ') + (urgentNeeds.length > 3 ? '...' : '')
+                : 'Sin urgencias';
+            
+            const estadoLabel = estado.charAt(0).toUpperCase() + estado.slice(1);
+            
+            return `
+                <div class="border rounded-lg p-4 hover:shadow-md transition">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h3 class="font-semibold text-lg">${feature.properties.nombre}</h3>
+                            <p class="text-gray-600 text-sm">${feature.properties.direccion}</p>
+                        </div>
+                        <span class="px-2 py-1 rounded-full text-xs
+                            ${estado === 'activo' ? 'bg-green-100 text-green-800' : 
+                              estado === 'saturado' ? 'bg-yellow-100 text-yellow-800' : 
+                              'bg-red-100 text-red-800'}">
+                            ${estadoLabel}
+                        </span>
+                    </div>
+                    <div class="mt-2 flex items-center gap-2">
+                        <span class="text-sm text-gray-700 font-medium">Necesidades urgentes:</span>
+                        <span class="text-sm text-red-600 font-semibold">${urgentNeedsText}</span>
+                    </div>
+                    <a href="/punto/${feature.properties.id}/" class="inline-block mt-3 text-blue-600 hover:text-blue-800 text-sm">
+                        Ver detalles →
+                    </a>
+                </div>
+            `;
+        }).join('');
+    });
+}
+
+function filterMarkers(filtro) {
+    // Update active button state
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.remove('ring-2', 'ring-offset-2', 'ring-blue-500', 'active');
+        if (btn.dataset.filter === filtro) {
+            btn.classList.add('ring-2', 'ring-offset-2', 'ring-blue-500', 'active');
+        }
+    });
+    
+    // Reload markers with filter
+    loadMarkers(filtro);
+    
+    // Update list with filtered points
+    fetch(`/api/geojson/?filtro=${filtro}`)
+        .then(response => response.json())
+        .then(data => {
+            updatePointList(data.features);
+        });
+}
+
+function showCreateForm(lat, lng) {
+    const formDiv = document.getElementById('crear-punto-form');
+    formDiv.classList.remove('hidden');
+    
+    // Set coordinates
+    document.getElementById('form-latitud').value = lat;
+    document.getElementById('form-longitud').value = lng;
+    document.getElementById('ubicacion-coordenadas').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    
+    // Auto-detect address using reverse geocoding
+    detectAddress(lat, lng);
+    
+    // Scroll to form
+    formDiv.scrollIntoView({ behavior: 'smooth' });
+}
+
+function hideCreateForm() {
+    document.getElementById('crear-punto-form').classList.add('hidden');
+    document.getElementById('emergencia-form-inline').reset();
+    document.getElementById('form-direccion').value = '';
+    document.getElementById('direccion-status').textContent = '';
+}
+
+function detectAddress(lat, lng) {
+    const statusEl = document.getElementById('direccion-status');
+    const direccionEl = document.getElementById('form-direccion');
+    
+    statusEl.textContent = 'Detectando dirección...';
+    direccionEl.value = '';
+    
+    // Use Nominatim (OpenStreetMap) for reverse geocoding
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.display_name) {
+                direccionEl.value = data.display_name;
+                statusEl.textContent = '✓ Dirección detectada automáticamente';
+                statusEl.classList.remove('text-red-500');
+                statusEl.classList.add('text-green-500');
+            } else {
+                statusEl.textContent = 'No se pudo detectar la dirección. Por favor ingrésala manualmente.';
+                statusEl.classList.add('text-red-500');
+            }
+        })
+        .catch(error => {
+            console.error('Error detecting address:', error);
+            statusEl.textContent = 'Error al detectar dirección. Por favor ingrésala manualmente.';
+            statusEl.classList.add('text-red-500');
+        });
+}
+
+// Handle form submission
+document.getElementById('emergencia-form-inline').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    
+    fetch('/crear-emergencia/', {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-CSRFToken': csrfToken
+        }
+    })
+    .then(response => {
+        if (!response.ok) {
+            return response.text().then(text => {
+                throw new Error(`HTTP ${response.status}: ${text}`);
+            });
+        }
+        return response.json();
+    })
+    .then(data => {
+        if (data.success) {
+            alert(data.mensaje);
+            hideCreateForm();
+            // Reload markers to show the new point
+            loadMarkers('todos');
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(error => {
+        alert('Error al crear punto: ' + error.message);
+        console.error('Error completo:', error);
+    });
+});
+
+// Checkbox animations
+document.querySelectorAll('.checkbox-label input[type="checkbox"]').forEach(checkbox => {
+    checkbox.addEventListener('change', function() {
+        const label = this.closest('.checkbox-label');
+        if (this.checked) {
+            label.classList.add('selected');
+        } else {
+            label.classList.remove('selected');
+        }
+    });
+});
+
+// Select animation
+const tipoSelect = document.querySelector('select[name="tipo"]');
+if (tipoSelect) {
+    tipoSelect.addEventListener('change', function() {
+        if (this.value) {
+            this.classList.add('selected');
+        } else {
+            this.classList.remove('selected');
+        }
+    });
+}
+
+// Urgencia button handling
+document.querySelectorAll('.urgencia-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        const necesidad = this.dataset.necesidad;
+        const urgencia = this.dataset.urgencia;
+        
+        // Remove selected class from all buttons for this necesidad
+        document.querySelectorAll(`.urgencia-btn[data-necesidad="${necesidad}"]`).forEach(b => {
+            b.classList.remove('selected');
+        });
+        
+        // Toggle selection if clicking the same button
+        const hiddenInput = document.getElementById(`urgencia-${necesidad}`);
+        if (hiddenInput.value === urgencia) {
+            // Deselect
+            hiddenInput.value = '';
+        } else {
+            // Select new urgency
+            this.classList.add('selected');
+            hiddenInput.value = urgencia;
+        }
+    });
+});
+</script>
+{% endblock %}

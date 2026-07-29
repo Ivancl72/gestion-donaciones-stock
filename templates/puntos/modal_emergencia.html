@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reportar Emergencia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 bg-opacity-75 flex items-center justify-center min-h-screen">
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full mx-4">
+        <div class="p-6">
+            <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">Reportar Punto de Emergencia</h2>
+            
+            <form id="emergencia-form" method="POST" action="/crear-emergencia/">
+                {% csrf_token %}
+                <input type="hidden" name="latitud" value="{{ latitud }}">
+                <input type="hidden" name="longitud" value="{{ longitud }}">
+                
+                <div class="mb-4">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2">
+                        Tipo de Punto
+                    </label>
+                    <select 
+                        name="tipo" 
+                        required
+                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white">
+                        <option value="">Selecciona el tipo...</option>
+                        <option value="emergencia_temporal">Emergencia Temporal</option>
+                        <option value="iglesia">Iglesia</option>
+                        <option value="contenedor">Contenedor</option>
+                        <option value="ong">ONG</option>
+                        <option value="perrera">Perrera/Refugio Animal</option>
+                        <option value="centro_salud">Centro de Salud</option>
+                        <option value="escuela">Escuela/Colegio</option>
+                        <option value="polideportivo">Polideportivo</option>
+                        <option value="bomberos">Parque de Bomberos</option>
+                        <option value="policia">Comisaría</option>
+                        <option value="ayuntamiento">Ayuntamiento</option>
+                        <option value="mercado">Mercado</option>
+                        <option value="supermercado">Supermercado</option>
+                        <option value="albergue">Albergue</option>
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2">
+                        Necesidades
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="agua" class="rounded">
+                            <span>Agua</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="comida" class="rounded">
+                            <span>Comida</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="mantas" class="rounded">
+                            <span>Mantas/Ropa</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="medicinas" class="rounded">
+                            <span>Medicinas</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="higiene" class="rounded">
+                            <span>Productos higiene</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="linternas" class="rounded">
+                            <span>Linternas/Baterías</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="primeros_auxilios" class="rounded">
+                            <span>Primeros auxilios</span>
+                        </label>
+                        <label class="flex items-center space-x-2 text-gray-700 dark:text-gray-300">
+                            <input type="checkbox" name="necesidades" value="voluntarios" class="rounded">
+                            <span>Voluntarios</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2">
+                        Dirección
+                    </label>
+                    <textarea 
+                        name="direccion" 
+                        required
+                        rows="2"
+                        placeholder="Ej: Calle Principal, cerca del parque..."
+                        class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"></textarea>
+                </div>
+                
+                <div class="mb-4 p-3 bg-blue-50 dark:bg-blue-900 rounded-lg">
+                    <p class="text-sm text-blue-800 dark:text-blue-200">
+                        <strong>Ubicación:</strong> {{ latitud }}, {{ longitud }}
+                    </p>
+                </div>
+                
+                <div class="flex gap-3">
+                    <button 
+                        type="submit"
+                        class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition">
+                        Reportar Emergencia
+                    </button>
+                    <button 
+                        type="button"
+                        onclick="window.close()"
+                        class="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg transition">
+                        Cancelar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        document.getElementById('emergencia-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+            
+            fetch('/crear-emergencia/', {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRFToken': csrfToken
+                }
+            })
+            .then(response => {
+                if (!response.ok) {
+                    return response.text().then(text => {
+                        throw new Error(`HTTP ${response.status}: ${text}`);
+                    });
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    alert(data.mensaje);
+                    window.opener.location.reload();
+                    window.close();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            })
+            .catch(error => {
+                alert('Error al crear emergencia: ' + error.message);
+                console.error('Error completo:', error);
+            });
+        });
+        
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+    </script>
+</body>
+</html>
